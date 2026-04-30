@@ -1,0 +1,24 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.env
+
+# Virtual environments
+.venv
+
+# Tooling cache
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+
+# macOS
+.DS_Store
+
+# IDE (optional)
+.vscode/
+.idea/
