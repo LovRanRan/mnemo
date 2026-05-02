@@ -104,12 +104,12 @@
 
 | Field                | Value                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Current Commit**   | 🛠 **Commit 1 — 项目脚手架 + FastAPI Hello**(in-progress · pre-coding 全部关闭) |
-| **Overall Progress** | ⬜⬜⬜⬜⬜⬜⬜⬜ **0 / 8 commits done**(Commit 0 alignment 完成,不计入 8 个 code commit) |
+| **Current Commit**   | 🛠 **Commit 2 — SQLAlchemy 2.0 async + Alembic + 领域 models**(in-progress · pre-flight 阶段) |
+| **Overall Progress** | 🟩⬜⬜⬜⬜⬜⬜⬜ **1 / 8 commits done** |
 | **Blocker**          | none |
-| **Last Activity**    | 2026-04-30 · 🟢 **1.d + 1.e 双双关闭** — `app/main.py` 11 行 FastAPI hello + Pydantic `HealthResponse` model 写完。验证四连全 🟢:uvicorn 启动、curl `/health` 返回 `{"status":"OK"}`、`mypy --strict app/` Success、`ruff check app/` All passed。Commit 1 还差 1.f git 提交。 |
-| **Working Mode**     | **Build · Commit 1 脚手架**。Hand-write 规矩 100% 严格生效 — 从第一个文件起,Claude 默认动作 = 给清单 / 解释 / review,不动手写。配置文件(`pyproject.toml` / `.gitignore` / `.python-version` / `.env.example`)由 Haichuan 自己写,Claude 给结构清单。 |
-| **Next Action**      | 1.f — `git init` + first commit:① `git init` ② `git status` 确认 `.venv/` `.mypy_cache/` `.ruff_cache/` `.pytest_cache/` 都不在(`.gitignore` 起作用)③ `git add .` ④ 再 `git status` 看 staging 干净 ⑤ `git commit -m "Commit 1: project scaffolding + FastAPI /health endpoint"`。1.f 完工 → 1.g 由 Claude 同步 progress.md → Commit 1 整个关闭。 |
+| **Last Activity**    | 2026-04-30 · 🎉 **2.c 整段关闭** — `alembic init` + env.py 改 async pattern + 第一个 migration `5f1223e4a2e2` autogenerate 一次过 + `alembic upgrade head` 真·建表。PG 现在有 5 张表(4 业务 + alembic_version)。`\d tags` 看到 `uq_tag_user_name` UNIQUE 联合约束,链路完整。下一步 2.d CRUD round-trip 测。 |
+| **Working Mode**     | **Build · Commit 2 · Concept teacher 加重模式**。Hand-write 规矩 100% 严格继续生效。Claude 在概念 / 踩坑预警上多展开(`Mapped[...]` / async session lifetime / selectinload N+1 / Alembic env.py async 改造),代码仍由 Haichuan 自己写,review 三档(🟢/🟡/🔴)不变。 |
+| **Next Action**      | 2.d — `tests/test_models.py` CRUD round-trip 测。① 建 `mnemo_test` 测试库 + 跑 alembic upgrade ② `tests/conftest.py` 写 async fixtures(engine + 每测试 transaction rollback session)③ `tests/test_models.py` 写 4 个 round-trip 测(User CRUD / Card+User+Tag relationship / cascade delete / unique constraint violation)④ `pytest -v` 全过。 |
 
 ---
 
@@ -132,30 +132,30 @@
 - [x] 1.c `.gitignore`(uv 默认 + `.env` + `.mypy_cache/` `.ruff_cache/` `.pytest_cache/` `.coverage` + `.DS_Store` + IDE)/ `.python-version`(`3.14`)/ `.env.example`(3 占位注释,Commit 2/4/5 启用时各扩格式) ✅ 2026-04-30
 - [x] 1.d FastAPI app skeleton:`app/main.py` 11 行 — imports + `app=FastAPI()` + `HealthResponse(BaseModel) status:str` + `@app.get("/health", response_model=HealthResponse) def health() -> HealthResponse: return HealthResponse(status="OK")` ✅ 2026-04-30
 - [x] 1.e 验证四连:uvicorn 启动 ✅ / curl `/health` → `{"status":"OK"}` ✅ / `mypy --strict app/` Success in 2 source files ✅ / `ruff check app/` All passed ✅ ✅ 2026-04-30
-- [ ] 1.f `git init` + first commit
-- [ ] 1.g Logs 追加 + Dashboard 同步
+- [x] 1.f `git init` + first commit:`db847eb` on `main`(root-commit)· 9 files / 1032 insertions · message "Commit 1: project scaffolding + FastAPI /health endpoint" ✅ 2026-04-30
+- [x] 1.g Logs 追加 + Dashboard 同步 ✅ 2026-04-30
 
 ### Commit 2 — SQLAlchemy 2.0 async + Alembic + 领域 models
 
-- [ ] 2.a `app/db.py`:async engine(asyncpg)+ AsyncSession factory + `get_session()` FastAPI dependency
-- [ ] 2.b `app/models/`:领域 ORM models(由 Commit 0.a 决定 — 例 User / Note / Tag / NoteTag association)。SQLAlchemy 2.0 declarative 风格 (`Mapped[...]` + `mapped_column(...)`)
-- [ ] 2.c Alembic 初始化 + 第一个 migration(create users / notes / tags / note_tags 表)`alembic upgrade head` 跑通
-- [ ] 2.d `tests/test_models.py`:基本 CRUD round-trip 测(pytest-asyncio + 临时 SQLite/PG fixture)
+- [x] 2.a `app/config.py`(Pydantic `Settings(BaseSettings)` + `model_config env_file=".env" extra="ignore"` + `# type: ignore[call-arg]`)+ `app/db.py`(`create_async_engine` + `async_sessionmaker(expire_on_commit=False, class_=AsyncSession)` + `class Base(DeclarativeBase)` + `get_session() -> AsyncGenerator[AsyncSession]`)。验证:mypy --strict 4 source files Success / ruff All passed / 真·连接 smoke `SELECT 1 -> 1` ✅ ✅ 2026-04-30
+- [x] 2.b `app/models/`:User / Card / Tag / CardTag association 4 个 ORM models 全部完工(里程碑 1-4 全 🟢)。SQLAlchemy 2.0 declarative `Mapped[...]` + `mapped_column(...)` + Pattern 1-6(列声明 / 表名 / FK / relationship / 关联表 / server_default+onupdate)+ `__table_args__ + UniqueConstraint("user_id","name", name="uq_tag_user_name")`(per-user tag unique)。0.a 護栏严守 — embedding 列完全不建,只 `chunked: bool default=False` hook 给 Project 2 / 3 用。schema 核对全对位:users/cards/tags/card_tags = 4/9/4/2 列。ruff per-file-ignore 兜住 UP037 forward ref 引号误报。**学习深度**:用户问了 6 个深度概念题(ORM 模型用途 / Mapped+mapped_column 双层 / 何时用 Mapped / 关联表本质 / TYPE_CHECKING 双面 boolean / __table_args__ + UniqueConstraint / secondary= 中介路径 / __all__ 与字符串清单),全部内化,resume code 讲述钩子已具备。✅ 2026-04-30
+- [x] 2.c Alembic 初始化 + 第一个 migration `5f1223e4a2e2_create_users_cards_tags_card_tags_tables`。env.py 改造为 SQLAlchemy 官方 async pattern(`do_run_migrations` sync + `run_async_migrations` async + `connection.run_sync` 桥),DATABASE_URL 从 `app.config.settings` 注入(alembic.ini 留空)。autogenerate 一次过识别 4 张表 + 所有约束(PK/FK CASCADE/ix index/`uq_tag_user_name` 联合 unique),`alembic upgrade head` 真·建表跑通,`\dt` 5 表全在,`\d cards` `\d tags` schema 完整。注:`chunked` 用 client-side `default=False`(无 server_default)— design note 留给 Project 2 raw SQL ingest 时再加 server_default。 ✅ 2026-04-30
+- [x] 2.d `tests/conftest.py`(async engine + per-test session + TRUNCATE cleanup)+ `tests/test_models.py` 4 个 round-trip 测:User CRUD / Card+User FK relationship / Card-Tag 多对多 / `UniqueConstraint` 触发 IntegrityError。pytest 4 passed / mypy --strict 3 source files Success / ruff All passed。**学习深度**:用户问了 commit/flush 区别 / db.refresh 用法 / eager-load vs lazy-load N+1 问题。**过程坑(进 retro)**:① fixture `loop_scope="session"` 导致跨 event loop 访问 connection 崩(改 function-scoped 解决)② `card.tags.append(...)` 触发 async lazy load `MissingGreenlet`(改成 Card 构造时 `tags=[tag1, tag2]` 解决)③ 同 `tags=[...]` 后又 append 会重复 + 撞复合 PK,删 append 解决。**Project 1 选 SQLAlchemy 2.0 + async 的实战价值之一**:async 把 lazy load 这种"隐性性能炸弹"在写代码阶段强制显式化。 ✅ 2026-04-30
 - [ ] 2.e Commit message: "Commit 2: SQLAlchemy 2.0 async models + Alembic migration baseline"
 
 ### Commit 3 — 领域 endpoints(≥10)+ Pydantic schemas
 
-- [ ] 3.a `app/schemas/`:Pydantic v2 request/response models(NoteCreate / NoteRead / NoteUpdate / TagCreate / TagRead / 等),response_model 严格分离 ORM
-- [ ] 3.b `app/routers/notes.py` + `app/routers/tags.py`:endpoint 至少 10 个 — POST/GET-list/GET-one/PATCH/DELETE notes(5)+ POST/GET-list/DELETE tags(3)+ 搜索/分页(2,e.g. `GET /notes?q=&page=&size=` + `GET /notes/by-tag/{tag}`)
+- [ ] 3.a `app/schemas/`:Pydantic v2 request/response models(CardCreate / CardRead / CardUpdate / TagCreate / TagRead / 等),response_model 严格分离 ORM
+- [ ] 3.b `app/routers/cards.py` + `app/routers/tags.py`:endpoint 至少 10 个 — POST/GET-list/GET-one/PATCH/DELETE cards(5)+ POST/GET-list/DELETE tags(3)+ 搜索/分页(2,e.g. `GET /cards?q=&page=&size=` + `GET /cards/by-tag/{tag}`)
 - [ ] 3.c 分页统一(skip/limit 或 page/size,选一个)+ 错误响应统一(`HTTPException` + custom handler 返 RFC7807-ish JSON)
-- [ ] 3.d `tests/test_notes_api.py` + `tests/test_tags_api.py`:用 `httpx.AsyncClient(transport=ASGITransport(app=app))` in-process 测每条路由(happy + 4xx 分支)
-- [ ] 3.e Commit message: "Commit 3: ≥10 endpoints (notes + tags + search) with Pydantic schemas + tests"
+- [ ] 3.d `tests/test_cards_api.py` + `tests/test_tags_api.py`:用 `httpx.AsyncClient(transport=ASGITransport(app=app))` in-process 测每条路由(happy + 4xx 分支)
+- [ ] 3.e Commit message: "Commit 3: ≥10 endpoints (cards + tags + search) with Pydantic schemas + tests"
 
 ### Commit 4 — JWT auth(access + refresh)+ argon2id
 
 - [ ] 4.a `app/security.py`:argon2id 密码哈希(`passlib[argon2]`)+ access token / refresh token 生成与解码(`python-jose`,RS256 或 HS256 可选)
 - [ ] 4.b `app/routers/auth.py`:`POST /auth/signup` / `POST /auth/login` / `POST /auth/refresh` / `GET /auth/me`(共 +4,加上 Commit 3 的 ≥10,总 endpoint 数 ≥14)
-- [ ] 4.c `get_current_user` FastAPI dependency,protected routes 接入(notes / tags 全部要登录)
+- [ ] 4.c `get_current_user` FastAPI dependency,protected routes 接入(cards / tags 全部要登录)
 - [ ] 4.d 决策点:refresh token 存哪(DB 表 / Redis / opaque token + DB lookup)— 写进 Logs
 - [ ] 4.e `tests/test_auth.py`:signup → login → 用 access 调 protected → refresh → 再调。argon2 哈希 round-trip 测
 - [ ] 4.f Commit message: "Commit 4: JWT auth (access + refresh) with argon2id"
@@ -163,7 +163,7 @@
 ### Commit 5 — Redis 缓存(≥2 endpoints)+ rate limiting
 
 - [ ] 5.a `app/cache.py`:`redis.asyncio` client + `cache_get` / `cache_set_json` 小封装 + TTL 默认值
-- [ ] 5.b 至少 2 个 endpoint 加缓存(候选:`GET /notes`、`GET /notes/{id}`、`GET /tags`)— 缓存键含 user_id 防越权
+- [ ] 5.b 至少 2 个 endpoint 加缓存(候选:`GET /cards`、`GET /cards/{id}`、`GET /tags`)— 缓存键含 user_id 防越权
 - [ ] 5.c rate limiting 中间件(`slowapi` 或自写 sliding-window):`/auth/login` 严(防暴力)+ 全局宽
 - [ ] 5.d 缓存失效策略:写后失效(POST/PATCH/DELETE 后 invalidate 相关 key)— 决策写进 Logs
 - [ ] 5.e `tests/test_cache.py`:第二次 GET 命中缓存(mock Redis 或起 fakeredis)+ rate limit 触发 429
@@ -223,25 +223,27 @@ project1/                                 # local wrapper, GitHub repo 名 TBD
 │   ├── cache.py                          # ★ Commit 5: redis.asyncio client
 │   ├── security.py                       # ★ Commit 4: argon2 + JWT
 │   ├── logging_config.py                 # ★ Commit 6: structlog + correlation
-│   ├── models/                           # ★ Commit 2: SQLAlchemy ORM
+│   ├── models/                           # ★ Commit 2: SQLAlchemy ORM (knowledge cards · 0.a 锁定)
 │   │   ├── __init__.py
 │   │   ├── user.py
-│   │   └── note.py / tag.py              # 名字按 Commit 0.a 选型定
+│   │   ├── card.py                       # Card + CardTag association
+│   │   └── tag.py
 │   ├── schemas/                          # ★ Commit 3: Pydantic v2
 │   │   ├── __init__.py
 │   │   ├── user.py
-│   │   └── note.py
+│   │   ├── card.py
+│   │   └── tag.py
 │   └── routers/                          # ★ Commit 3 + 4
 │       ├── __init__.py
 │       ├── auth.py                       # ★ Commit 4
-│       ├── notes.py                      # ★ Commit 3
+│       ├── cards.py                      # ★ Commit 3
 │       └── tags.py                       # ★ Commit 3
 ├── tests/
 │   ├── __init__.py
 │   ├── conftest.py                       # AsyncClient + DB/Redis fixtures
 │   ├── test_health.py                    # ★ Commit 1
 │   ├── test_models.py                    # ★ Commit 2
-│   ├── test_notes_api.py                 # ★ Commit 3
+│   ├── test_cards_api.py                 # ★ Commit 3
 │   ├── test_tags_api.py                  # ★ Commit 3
 │   ├── test_auth.py                      # ★ Commit 4
 │   └── test_cache.py                     # ★ Commit 5
@@ -304,5 +306,6 @@ project1/                                 # local wrapper, GitHub repo 名 TBD
 | 2026-04-30       | 1      | 📘 **FastAPI JIT 阅读完成**。Claude 出 6 题选择题做 comprehension check,Haichuan 答 3/6。**3 处误解澄清并消化**:① **Q1 ASGI 模型** — uvicorn 不是 reverse proxy,本身就是 HTTP+ASGI server,FastAPI/Starlette 不直接收 HTTP 而是收 ASGI scope/receive/send 三元组(Commit 6 Docker `CMD ["uvicorn",...]` 直接对外、Commit 8 Railway 部署不依赖 nginx 都基于这点);② **Q2 自动校验** — type hint 即契约,失败 422 + 标准错误 JSON,**不需要写冗余 try/except**(Commit 3 endpoint design 直接受影响);③ **Q5 response_model 是输出契约** — `response_model=CardRead` 决定客户端最终看到的 shape,函数 return type hint 不影响序列化,这是**输出层安全护栏**,Commit 4 auth 之后用来掐 password_hash / refresh token 等敏感字段不外泄。1.a 严格度确认 [x]。下一步 1.b:`pyproject.toml`。 |
 | 2026-04-30       | 1      | 🟢 **1.b 关闭** — `pyproject.toml` 6 段全到位(无 `[build-system]` app 模式 / 4 core deps / 6 dev deps / `[tool.ruff]` + `[tool.ruff.lint]` 嵌套 / `[tool.mypy] strict=true python_version="3.14"` / `[tool.pytest.ini_options] asyncio_mode="auto" testpaths=["tests"]`)。验证三连全 🟢:`uv run ruff check .` All passed / `uv run mypy --strict .` Success / `uv sync --extra dev` 38 packages resolved 36 checked。**过程教训(写进 retro)**:① 全角逗号 `，` vs ASCII `,` 是中文用户输入法常见坑,贴 TOML / Python 都易踩;② "section header 是分组标签,内容写在下面"这条 TOML 心智模型第一次写要花几次才装上;③ "这次帮我写整个文件,下次我自己写"是骗自己,B 路径破例威慑(写进 Logs 永久承认"自己没写")是有效的 hand-write 守门工具。**1 个待清理**:mypy 检测到 "2 source files",根目录可能还有未删的 .py(`main.py` 必删,第 2 个待 find)。1.c 时一起处理。 |
 | 2026-04-30       | 1      | 🟢 **1.c 关闭 + mypy "2 source files" 谜底**。`.gitignore` 加完 5 块分组(Python-generated / venv / Tooling cache / macOS / IDE optional),把 `.mypy_cache/` `.ruff_cache/` `.pytest_cache/` `.coverage` `.DS_Store` 都覆盖。`.python-version` 确认 `3.14`。`.env.example` 创建 — minimal 风格 3 行注释占位(`DATABASE_URL` `REDIS_URL` `JWT_SECRET`),软建议 Commit 2/4/5 启用各 var 时回来补具体格式提示(`postgresql+asyncpg://` 等)。**mypy "2 source files" 谜底**:用户提前建了 `app/__init__.py`(空)+ `app/main.py`(空)跳进 1.d,空 .py 文件让 mypy 通过 strict — 不算 bug,只是顺序乱了点。1.d 还差 `app/main.py` 的 FastAPI app + /health endpoint 实际代码 + 1.e 验证四连。 |
+| 2026-04-30       | 1      | 🎉 **Commit 1 整个关闭** — 1.d 写 `app/main.py`(11 行:imports + `app=FastAPI()` + `HealthResponse(BaseModel)` + `@app.get("/health", response_model=HealthResponse)` 同步 def + 返回 `HealthResponse(status="OK")`)。1.e 验证四连全 🟢(uvicorn 启动 / curl `/health` → `{"status":"OK"}` / `mypy --strict app/` Success in 2 source files / `ruff check app/` All passed)。1.f `git init` + first commit:**hash `db847eb` on `main`(root-commit),9 files / 1032 insertions**,`.gitignore` 工作如预期,`.venv/` `.mypy_cache/` `.ruff_cache/` `.pytest_cache/` 全被挡住。**两个 hand-write 微注**(均未阻塞):① `FastAPI()` 没传 `title=` `version=` kwargs,`/docs` 显示默认 "FastAPI"(以后 README 截图前可以补);② `status="OK"` 大写 vs 小写 `"ok"` 是风格问题,HTTP 200 OK 风格也 OK。**housekeeping sweep**:Roadmap §Commit 2/3/4/5 + Repo 蓝图把 "notes" 占位术语统一改成 "cards"(对齐 0.a knowledge cards 决策),class 用 `Card`,URL 用 `/cards`,table 用 `cards`。下一步:Commit 2 kickoff(SQLAlchemy 2.0 async + Alembic + 领域 models)。 |
 
 *— end of file · 不要在这之后添加"下一步 checklist"。下一步只写在 Dashboard 的 `Next Action` 字段。*
