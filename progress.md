@@ -104,12 +104,12 @@
 
 | Field                | Value                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Current Commit**   | 🛠 **Commit 2 — SQLAlchemy 2.0 async + Alembic + 领域 models**(in-progress · pre-flight 阶段) |
-| **Overall Progress** | 🟩⬜⬜⬜⬜⬜⬜⬜ **1 / 8 commits done** |
+| **Current Commit**   | ✅ **Commit 2 整段关闭** · ⏭ 待开 Commit 3(领域 endpoints ≥10 + Pydantic schemas) |
+| **Overall Progress** | 🟩🟩⬜⬜⬜⬜⬜⬜ **2 / 8 commits done** |
 | **Blocker**          | none |
-| **Last Activity**    | 2026-04-30 · 🎉 **2.c 整段关闭** — `alembic init` + env.py 改 async pattern + 第一个 migration `5f1223e4a2e2` autogenerate 一次过 + `alembic upgrade head` 真·建表。PG 现在有 5 张表(4 业务 + alembic_version)。`\d tags` 看到 `uq_tag_user_name` UNIQUE 联合约束,链路完整。下一步 2.d CRUD round-trip 测。 |
-| **Working Mode**     | **Build · Commit 2 · Concept teacher 加重模式**。Hand-write 规矩 100% 严格继续生效。Claude 在概念 / 踩坑预警上多展开(`Mapped[...]` / async session lifetime / selectinload N+1 / Alembic env.py async 改造),代码仍由 Haichuan 自己写,review 三档(🟢/🟡/🔴)不变。 |
-| **Next Action**      | 2.d — `tests/test_models.py` CRUD round-trip 测。① 建 `mnemo_test` 测试库 + 跑 alembic upgrade ② `tests/conftest.py` 写 async fixtures(engine + 每测试 transaction rollback session)③ `tests/test_models.py` 写 4 个 round-trip 测(User CRUD / Card+User+Tag relationship / cascade delete / unique constraint violation)④ `pytest -v` 全过。 |
+| **Last Activity**    | 2026-04-30 · 🎉 **Commit 2 整段关闭**(`a35d2c5` on main)— 8 commit 中最重的一段。SQLAlchemy 2.0 async + asyncpg + 4 ORM models + Alembic async pattern + 4 round-trip 测全部到位。学习闭环:用户问了 ~10 个深度概念题(Mapped 双层设计 / TYPE_CHECKING / `__table_args__` / secondary / commit vs flush / refresh / lazy vs eager load / N+1)全部内化。 |
+| **Working Mode**     | **Between commits**。Hand-write 规矩 100% 严格继续。Commit 3 是中等重量(≥10 个 endpoints + Pydantic schemas + 测试),概念主要是 FastAPI + Pydantic v2,你 Commit 1 已经摸过基础。Claude 切回**标准 review 模式**,概念 primer 强度比 Commit 2 轻。 |
+| **Next Action**      | Commit 3 kickoff — `app/schemas/`(Pydantic v2 request/response models:CardCreate / CardRead / CardUpdate / TagCreate / TagRead)+ `app/routers/cards.py` + `app/routers/tags.py` ≥10 endpoints。或 **先休息**(Commit 2 这段重,精力满了再开 Commit 3)。 |
 
 ---
 
@@ -141,7 +141,7 @@
 - [x] 2.b `app/models/`:User / Card / Tag / CardTag association 4 个 ORM models 全部完工(里程碑 1-4 全 🟢)。SQLAlchemy 2.0 declarative `Mapped[...]` + `mapped_column(...)` + Pattern 1-6(列声明 / 表名 / FK / relationship / 关联表 / server_default+onupdate)+ `__table_args__ + UniqueConstraint("user_id","name", name="uq_tag_user_name")`(per-user tag unique)。0.a 護栏严守 — embedding 列完全不建,只 `chunked: bool default=False` hook 给 Project 2 / 3 用。schema 核对全对位:users/cards/tags/card_tags = 4/9/4/2 列。ruff per-file-ignore 兜住 UP037 forward ref 引号误报。**学习深度**:用户问了 6 个深度概念题(ORM 模型用途 / Mapped+mapped_column 双层 / 何时用 Mapped / 关联表本质 / TYPE_CHECKING 双面 boolean / __table_args__ + UniqueConstraint / secondary= 中介路径 / __all__ 与字符串清单),全部内化,resume code 讲述钩子已具备。✅ 2026-04-30
 - [x] 2.c Alembic 初始化 + 第一个 migration `5f1223e4a2e2_create_users_cards_tags_card_tags_tables`。env.py 改造为 SQLAlchemy 官方 async pattern(`do_run_migrations` sync + `run_async_migrations` async + `connection.run_sync` 桥),DATABASE_URL 从 `app.config.settings` 注入(alembic.ini 留空)。autogenerate 一次过识别 4 张表 + 所有约束(PK/FK CASCADE/ix index/`uq_tag_user_name` 联合 unique),`alembic upgrade head` 真·建表跑通,`\dt` 5 表全在,`\d cards` `\d tags` schema 完整。注:`chunked` 用 client-side `default=False`(无 server_default)— design note 留给 Project 2 raw SQL ingest 时再加 server_default。 ✅ 2026-04-30
 - [x] 2.d `tests/conftest.py`(async engine + per-test session + TRUNCATE cleanup)+ `tests/test_models.py` 4 个 round-trip 测:User CRUD / Card+User FK relationship / Card-Tag 多对多 / `UniqueConstraint` 触发 IntegrityError。pytest 4 passed / mypy --strict 3 source files Success / ruff All passed。**学习深度**:用户问了 commit/flush 区别 / db.refresh 用法 / eager-load vs lazy-load N+1 问题。**过程坑(进 retro)**:① fixture `loop_scope="session"` 导致跨 event loop 访问 connection 崩(改 function-scoped 解决)② `card.tags.append(...)` 触发 async lazy load `MissingGreenlet`(改成 Card 构造时 `tags=[tag1, tag2]` 解决)③ 同 `tags=[...]` 后又 append 会重复 + 撞复合 PK,删 append 解决。**Project 1 选 SQLAlchemy 2.0 + async 的实战价值之一**:async 把 lazy load 这种"隐性性能炸弹"在写代码阶段强制显式化。 ✅ 2026-04-30
-- [ ] 2.e Commit message: "Commit 2: SQLAlchemy 2.0 async models + Alembic migration baseline"
+- [x] 2.e git commit `a35d2c5` on main · message "Commit 2: SQLAlchemy 2.0 async models + Alembic migration baseline" ✅ 2026-04-30
 
 ### Commit 3 — 领域 endpoints(≥10)+ Pydantic schemas
 
