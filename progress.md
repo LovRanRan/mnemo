@@ -104,12 +104,12 @@
 
 | Field                | Value                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Current Commit**   | ✅ **Commit 3 code complete** — schemas + routers + API tests 全绿 / ⏭ 3.e git commit 待打 |
-| **Overall Progress** | 🟩🟩🟧⬜⬜⬜⬜⬜ **2 / 8 commits done · Commit 3 进度 4/5 sub-tasks(3.e pending)** |
+| **Current Commit**   | ✅ **Commit 3 closed** — `4636198` · ⏭ Commit 4 JWT auth 待开 |
+| **Overall Progress** | 🟩🟩🟩⬜⬜⬜⬜⬜ **3 / 8 commits done** |
 | **Blocker**          | none |
-| **Last Activity**    | 2026-05-10 · 🎉 **Commit 3 主体完成**。10 个业务 endpoints(cards 7 + tags 3) + Pydantic v2 schemas + API tests 全部就位。用户本地验证三连全绿:`ruff check app tests` All passed / `mypy app tests` Success in 20 source files / `pytest` 19 passed。 |
-| **Working Mode**     | **Commit 3 closure**。Hand-write 100% 严格保持:production code + tests 均由 Haichuan 手写,Cowork 只做 review / contract / debug direction。两个关键 lesson 已进入 LEARNINGS:泛型变量名复用导致 mypy 推断冲突;commit 后 expired column 也会在 FastAPI response serialization 时触发 `MissingGreenlet`。 |
-| **Next Action**      | **3.e git commit** — 先 `git status --short` 自查 scope,再 `git add app tests pyproject.toml progress.md LEARNINGS.md`,commit message:`Commit 3: card and tag API endpoints with Pydantic schemas and tests`。commit 打完后把 hash 回填到 LEARNINGS 标题。 |
+| **Last Activity**    | 2026-05-10 · 🎉 **Commit 3 整段关闭**。git commit `4636198` on `main` · message `"Commit 3: card and tag API endpoints with Pydantic schemas and tests"`。10 个业务 endpoints(cards 7 + tags 3) + Pydantic v2 schemas + API tests 全部就位。用户本地验证三连全绿:`ruff check app tests` All passed / `mypy app tests` Success in 20 source files / `pytest` 19 passed。 |
+| **Working Mode**     | **Between commits → Commit 4 auth next**。Hand-write 100% 严格保持:production code + tests 均由 Haichuan 手写,Cowork 只做 review / contract / debug direction。Commit 4 是 JWT access+refresh + argon2id,会替换 Commit 3 的 hardcoded `get_current_user_id()`。 |
+| **Next Action**      | **Commit 4 kickoff** — 先做 4.a `app/security.py`:argon2id 密码哈希 + access / refresh token helpers。开工前 JIT 看 FastAPI security tutorial 相关段即可,不要扩资源。 |
 
 ---
 
@@ -149,7 +149,7 @@
 - [x] 3.b `app/routers/cards.py` + `app/routers/tags.py`:endpoint 至少 10 个 — cards 7 个(POST / GET-list / GET-one / PATCH / DELETE / search / by-tag)+ tags 3 个(POST / GET-list / DELETE)。所有读 card 的 response path 用 `selectinload(Card.tags)` 避免 nested `tags` 序列化时 async lazy load。✅ 2026-05-10
 - [x] 3.c 分页统一为 `skip` / `limit`(`Query(default=0, ge=0)` + `Query(default=20, ge=1, le=100)`);错误响应统一使用 FastAPI `HTTPException` 默认 JSON(`{"detail": ...}`),custom RFC7807 handler 暂不引入,避免 Commit 3 为形式增加抽象。✅ 2026-05-10
 - [x] 3.d `tests/test_cards_api.py` + `tests/test_tags_api.py`:用 `httpx.AsyncClient(transport=ASGITransport(app=app))` + dependency override in-process 测 API。覆盖 tags 4 tests + cards 11 tests + models 4 tests,本地验证 `pytest` 19 passed / `mypy` 20 source files clean / ruff clean。✅ 2026-05-10
-- [ ] 3.e Commit message: "Commit 3: ≥10 endpoints (cards + tags + search) with Pydantic schemas + tests"
+- [x] 3.e Commit message: "Commit 3: card and tag API endpoints with Pydantic schemas and tests" · git commit `4636198` on `main` ✅ 2026-05-10
 
 ### Commit 4 — JWT auth(access + refresh)+ argon2id
 
@@ -325,5 +325,6 @@ project1/                                 # local wrapper, GitHub repo 名 TBD
 | 2026-05-10       | 3      | 🟢 **3.c pagination + error contract 收口**。分页统一为 `skip` / `limit`,所有 list/search/by-tag endpoint 都用 `Query(default=0, ge=0)` + `Query(default=20, ge=1, le=100)`。错误响应统一走 `HTTPException` 默认 JSON(`{"detail": ...}`):not found → 404,invalid foreign tag → 400,duplicate tag → 409。原 roadmap 里的 custom RFC7807-ish handler 本 commit 暂不做,理由:现阶段默认 FastAPI contract 已够测试和面试讲述,提前加 custom handler 会把 Commit 3 变成无必要 framework abstraction。 |
 | 2026-05-10       | 3      | 🟡 **3.b/3.d 两个关键 debug lesson**。① mypy strict 会记住变量第一次赋值的泛型类型:`stmt = select(Card)` 后复用 `stmt = select(Tag)` 报 `Select[tuple[Tag]]` 不能赋给 `Select[tuple[Card]]`,后续 `tags` 也被错推成 `list[Card]`;fix 是用语义变量名 `tag_stmt` / `tag_result` / `new_tags`。② PATCH 后 `await db.commit()` 使 `updated_at` column expired,FastAPI `response_model=CardRead` 序列化读取 `updated_at` 时触发隐式 IO → `MissingGreenlet`;fix 是 `await db.refresh(card)` 刷新 columns,再 `await db.refresh(card, ["tags"])` 刷 relationship。**永久教训**:async SQLAlchemy 的 MissingGreenlet 不只来自 relationship lazy load,expired scalar column 也会触发。 |
 | 2026-05-10       | 3→3.d 收尾 | 🎉 **Commit 3 主体验证全绿**。API tests 采用 `httpx.AsyncClient(transport=ASGITransport(app=app))` + `app.dependency_overrides[get_session]` 复用 test DB session;`current_user` fixture 固定 seed `id=1`,匹配 Commit 4 前 hardcoded auth dependency。测试覆盖:tags 4 tests(create / list tenant isolation / duplicate 409 / delete),cards 11 tests(create no tags / create with tags / reject other user's tag / list tenant isolation / get with tags / get other user's card 404 / update fields+tags / clear tags / delete / search / by-tag),models 4 tests。用户本地验证三连:ruff All passed / mypy Success in 20 source files / pytest 19 passed。下一步只剩 3.e git commit。 |
+| 2026-05-10       | 3      | 🎉 **Commit 3 整段关闭** — git commit `4636198` on `main` · message `"Commit 3: card and tag API endpoints with Pydantic schemas and tests"`。`LEARNINGS.md` Commit 3 section hash 已回填。Project 1 进度 **3 / 8 commits done**。下一步 Commit 4:JWT auth(access + refresh)+ argon2id,会把 Commit 3 的 hardcoded `get_current_user_id()` 替换成真实 auth dependency。 |
 
 *— end of file · 不要在这之后添加"下一步 checklist"。下一步只写在 Dashboard 的 `Next Action` 字段。*

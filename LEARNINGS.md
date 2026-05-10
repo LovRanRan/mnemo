@@ -141,7 +141,7 @@
 
 ---
 
-## Commit 3 · 2026-05-10 · `pending` — Card and tag API endpoints with Pydantic schemas and tests
+## Commit 3 · 2026-05-10 · `4636198` — Card and tag API endpoints with Pydantic schemas and tests
 
 **Pre-condition**: SQLAlchemy 2.0 async models + Alembic migration baseline 已完成,但 API 只有 `/health`。本 commit 把 domain schema / router / API tests 补齐,达到 Project 1 acceptance 的 "FastAPI app + >=10 endpoints + OpenAPI docs" 核心要求。
 
