@@ -2,6 +2,7 @@ import os
 from collections.abc import AsyncGenerator
 
 import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -9,6 +10,10 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+
+from app.db import get_session
+from app.main import app
+from app.models import User
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -34,3 +39,25 @@ async def db(engine: AsyncEngine) -> AsyncGenerator[AsyncSession]:
         await conn.execute(
             text("TRUNCATE users, cards, tags, card_tags RESTART IDENTITY CASCADE")
         )
+
+@pytest_asyncio.fixture
+async def client(db: AsyncSession) -> AsyncGenerator[AsyncClient]:
+    async def override_get_session() -> AsyncGenerator[AsyncSession]:
+        yield db
+
+    app.dependency_overrides[get_session] = override_get_session
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        yield ac
+
+    app.dependency_overrides.clear()
+
+@pytest_asyncio.fixture
+async def current_user(db: AsyncSession) -> User:
+    user = User(id=1, email="test@example.com", password_hash="hash")
+    db.add(user)
+    await db.commit()
+    return user
+    
+    

@@ -141,4 +141,55 @@
 
 ---
 
+## Commit 3 · 2026-05-10 · `pending` — Card and tag API endpoints with Pydantic schemas and tests
+
+**Pre-condition**: SQLAlchemy 2.0 async models + Alembic migration baseline 已完成,但 API 只有 `/health`。本 commit 把 domain schema / router / API tests 补齐,达到 Project 1 acceptance 的 "FastAPI app + >=10 endpoints + OpenAPI docs" 核心要求。
+
+### 🧠 Concepts internalized
+
+- **Request schema 只收客户端可决字段**: `TagCreate` 只有 `name`,因为 `id` 是 DB 自动生成,`user_id` 来自 auth dependency,`created_at` 来自 server default。`CardCreate` 同理只收 title/body/source/tag_ids 等客户端能决定的字段。这样能把 IDOR 风险挡在类型层,不是先接收 `user_id` 再校验。
+- **`from_attributes=True` 是 ORM-object 读取模式,不是 input/output 标签**: Request body 来自 dict,不需要;response model 需要从 SQLAlchemy ORM object 读属性,所以 `CardRead` / `TagRead` 需要。心智模型:数据源是 dict 还是 object attribute。
+- **PATCH partial update 必须用 `exclude_unset=True`**: `exclude_none=True` 会误杀客户端显式 set null 的字段;`exclude_unset=True` 才能表达"只更新客户端真的传了的字段"。Update schema 里每个字段都要 `default=None`,否则字段虽然类型是 `T | None`,但仍然是 required。
+- **`tag_ids` 三态语义**: `None` 表示不改 tags,`[]` 表示清空 tags,`[1,2]` 表示替换成指定 tags。这比单纯 truthy 判断更严谨,否则空数组会被误当成 no-op。
+- **Route order matters**: FastAPI path matching 按注册顺序走。`/cards/search` 和 `/cards/by-tag/{tag_id}` 必须放在 `/{card_id}` 前面,否则 `"search"` 会被当成 path parameter。
+- **`selectinload(Card.tags)` 是 nested response 的必要前置**: `CardRead` 包含 nested `tags`,所以 list/get/search/by-tag/update 返回 ORM Card 前必须 eager load tags;否则 response serialization 读取 relationship 时会触发 async lazy load。
+- **dependency override 是 API tests 的关键接口**: `app.dependency_overrides[get_session] = override_get_session` 让 `httpx.AsyncClient(ASGITransport(app=app))` 的 in-process requests 复用 pytest 的 test DB session,不需要真正启动 uvicorn。
+- **Tenant isolation tests 必须在 API 层写**: DB 里同时 seed 当前用户和其他用户的数据,再断言 API 只返回当前用户的数据。这比只测 happy path 更能证明 auth boundary / `current_user_id` filter 没漏。
+
+### ⚠️ Gotchas debugged
+
+- **mypy strict 会记住变量第一次赋值的泛型类型**:
+  - **Symptom**: `stmt = select(Card)` 后复用 `stmt = select(Tag)` 报 `Select[tuple[Tag]]` 不能赋给 `Select[tuple[Card]]`;后续 `tags` 也被错推成 `list[Card]`
+  - **Root cause**: mypy 对局部变量名做稳定类型推断,同一变量名不能在同一 scope 里从 `Select[tuple[Card]]` 变成 `Select[tuple[Tag]]`
+  - **Fix**: 用语义变量名区分查询:`card_stmt` / `tag_stmt`,`card_result` / `tag_result`,`new_tags`;不要为了短复用 `stmt` / `result`
+- **commit 后 expired scalar column 也会触发 `MissingGreenlet`**:
+  - **Symptom**: PATCH 测试里 FastAPI response serialization 读取 `updated_at` 报 `ResponseValidationError` + `MissingGreenlet`
+  - **Root cause**: `await db.commit()` 后 SQLAlchemy 把 server-updated column 标成 expired;`await db.refresh(card, ["tags"])` 只刷新 relationship,没有刷新 scalar columns
+  - **Fix**: PATCH 收尾用 `await db.refresh(card)` 刷新 columns,再 `await db.refresh(card, ["tags"])` 刷新 relationship
+- **hardcoded `current_user_id=1` 需要 test fixture seed user id 1**:
+  - **Symptom**: `POST /tags` 原本期望 201,实际 409
+  - **Root cause**: Commit 4 前 auth dependency 临时返回 1,但 test DB 里没有 `users.id=1`;创建 `Tag(user_id=1)` 触发 FK IntegrityError,router 把 IntegrityError catch 成 409
+  - **Fix**: `current_user` fixture 统一 seed `User(id=1, ...)`,所有 API tests 显式依赖这个 fixture
+- **IntegrityError catch 太宽会掩盖不同 DB 约束原因**:
+  - duplicate tag 和 missing FK 都会进 `except IntegrityError`,当前 router 都转成 409 duplicate message。Commit 3 可接受,但 Commit 4+ auth 完成后最好避免 FK 这种路径出现,更细粒度错误可等需要时再做。
+- **ruff E501 和 F401 是收尾信号,不是逻辑问题**:
+  - API tests 过了以后,最后 ruff 抓到一行 101 chars + test_tags_api 里挪走 fixture 后残留 unused imports。手动清理比 `ruff --fix` 更符合 hand-write 学习目标。
+
+### 💼 Interview soundbites
+
+- "I treat request schemas as an authorization boundary: clients never send `user_id` or server-owned fields. The route derives `user_id` from auth, which makes IDOR bugs harder to write in the first place."
+- "For PATCH semantics, I use `exclude_unset=True` rather than `exclude_none=True` because explicit null and omitted fields are different API contracts. I also modeled tag updates as a three-state contract: no-op, clear, replace."
+- "In async SQLAlchemy, `MissingGreenlet` is not only a relationship lazy-load problem. Expired scalar columns after commit can trigger it during FastAPI response serialization too, so I explicitly refresh columns and relationships before returning ORM objects."
+- "My API tests seed cross-user data and assert tenant isolation at the endpoint boundary, not just the model layer. That catches missing `current_user_id` filters before auth is fully implemented."
+- "I keep route ordering explicit: fixed routes like `/search` and `/by-tag/{tag_id}` are registered before `/{card_id}` so path matching doesn't accidentally treat static words as IDs."
+
+### 📚 Sources
+
+- FastAPI Bigger Applications / APIRouter docs
+- FastAPI Testing with HTTPX / ASGITransport pattern
+- SQLAlchemy 2.0 `selectinload` eager loading docs
+- Pydantic v2 model config and `model_dump(exclude_unset=True)`
+
+---
+
 *— end of file. 每个新 commit 关闭时,在这条线之上、上一条 commit 之下追加新 section,append-only。*
