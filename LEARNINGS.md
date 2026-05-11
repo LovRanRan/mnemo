@@ -198,7 +198,7 @@
 
 ---
 
-## Commit 4 · TBD · `<pending>` — JWT auth with access/refresh tokens and argon2id
+## Commit 4 · 2026-05-11 · `a97f86c` — JWT auth with access/refresh tokens and argon2id
 
 **Pre-condition**: Commit 3 closed. Card/tag API endpoints exist, but auth still uses a hardcoded current user id.
 

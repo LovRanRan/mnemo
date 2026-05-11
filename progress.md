@@ -105,12 +105,12 @@
 
 | Field                | Value                                                                                                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Current Commit**   | 🔄 **Commit 4 in-progress** — JWT auth(access + refresh)+ argon2id                                                                                                                                                                                                                                   |
-| **Overall Progress** | 🟩🟩🟩🟧⬜⬜⬜⬜ **3 / 8 commits done · Commit 4 kickoff**                                                                                                                                                                                                                                             |
+| **Current Commit**   | ✅ **Commit 4 closed** — `a97f86c` · ⏭ Commit 5 Redis cache + rate limiting 待开                                                                                                                                                                                                                     |
+| **Overall Progress** | 🟩🟩🟩🟩⬜⬜⬜⬜ **4 / 8 commits done**                                                                                                                                                                                                                                                               |
 | **Blocker**          | none                                                                                                                                                                                                                                                                                                   |
-| **Last Activity**    | 2026-05-11 · 🟢 **Commit 4 LEARNINGS updated**。close gate 已过,用户无额外问题;`LEARNINGS.md` Commit 4 section 已补 Concepts/Gotchas/Soundbites/Sources。                                                                                                                                             |
-| **Working Mode**     | **Commit 4 active**。Hand-write 100% 严格保持:production code + tests 均由 Haichuan 手写,Cowork 只做 review / contract / debug direction。Commit 4 会把 Commit 3 的 hardcoded `get_current_user_id()` 替换成真实 auth dependency。                                                                    |
-| **Next Action**      | **4.f git commit** — 用户先 `git status --short` 自查 scope,再提交 Commit 4。commit message:`Commit 4: JWT auth (access + refresh) with argon2id`。提交后把 hash 回填到 `progress.md` 和 `LEARNINGS.md`。                                                                                              |
+| **Last Activity**    | 2026-05-11 · 🎉 **Commit 4 整段关闭**。git commit `a97f86c` on `main` · message `"Commit 4: JWT auth (access + refresh) with argon2id"`。JWT access+refresh + argon2id + protected cards/tags + auth tests 全部就位。最终验证:ruff/mypy 全绿,pytest 21 passed。 |
+| **Working Mode**     | **Between commits → Commit 5 Redis next**。Hand-write 100% 严格保持:production code + tests 均由 Haichuan 手写,Cowork 只做 review / contract / debug direction。Commit 5 将进入 Redis 缓存(≥2 endpoints)+ rate limiting。                                                                                |
+| **Next Action**      | **Commit 5 kickoff gate** — 开始 Commit 5 前先问"材料看完了吗?"。JIT 学 Redis API / rate limiting 约 1h,看完后先把带链接 Sources 写进 `LEARNINGS.md` Commit 5 草稿,再开始代码 review。                                                                                                                |
 
 ---
 
@@ -159,7 +159,7 @@
 - [x] 4.c `get_current_user` FastAPI dependency,protected routes 接入(cards / tags 全部要登录) ✅ 2026-05-11
 - [x] 4.d 决策点:refresh token 存哪(DB 表 / Redis / opaque token + DB lookup)— 写进 Logs ✅ 2026-05-11
 - [x] 4.e `tests/test_auth.py`:signup → login → 用 access 调 protected → refresh → 再调。argon2 哈希 round-trip 测 ✅ 2026-05-11
-- [ ]  4.f Commit message: "Commit 4: JWT auth (access + refresh) with argon2id"
+- [x] 4.f Commit message: "Commit 4: JWT auth (access + refresh) with argon2id" · git commit `a97f86c` ✅ 2026-05-11
 
 ### Commit 5 — Redis 缓存(≥2 endpoints)+ rate limiting
 
@@ -358,5 +358,6 @@ project1/                                 # local wrapper, GitHub repo 名 TBD
 | 2026-05-11 | 4→verify   | 🟢 **Commit 4 full verification green**。全量验证:`uv run ruff check app tests` All checks passed / `uv run mypy --strict app tests` Success in 24 source files / `uv run pytest` 21 passed,1 warning(passlib argon2 third-party deprecation warning)。代码/测试面已绿,剩余 4.d refresh token storage decision + close-gate Q&A + LEARNINGS 更新。 |
 | 2026-05-11 | 4→4.d      | 🟢 **refresh token storage decision recorded**。决策:Commit 4 v1 不把 refresh token 存 DB/Redis,采用 signed JWT refresh token,payload 含 `sub`/`type`/`exp`,服务端通过签名 + exp + `type="refresh"` 验证合法性。代价:暂时不能单独撤销某个 refresh token,也没有 rotation/blacklist。理由:Commit 4 目标是先打通 JWT auth 基础闭环;Redis 会在 Commit 5 引入,届时更适合做 refresh token blacklist / rate limit / login hardening。Roadmap 4.d 可关闭。 |
 | 2026-05-11 | 4→close    | 🟢 **Commit 4 close gate passed + LEARNINGS updated**。Cowork 主动询问"这个 commit 还有什么问题要问/要补进 LEARNINGS 吗?",用户确认没有额外问题。`LEARNINGS.md` Commit 4 section 已补全:config boundary / schema contracts / access vs refresh / OAuth2PasswordBearer / JWT payload narrowing / testing auth headers / refresh-token storage decision / passlib+EmailStr gotchas / interview soundbites。下一步 4.f git commit。 |
+| 2026-05-11 | 4           | 🎉 **Commit 4 整段关闭** — git commit `a97f86c` on `main` · message `"Commit 4: JWT auth (access + refresh) with argon2id"`。Project 1 进度 **4 / 8 commits done**。本 commit 完成 JWT access+refresh、argon2id password hashing、`/auth/signup` `/auth/login` `/auth/refresh` `/auth/me`、cards/tags protected routes、auth header test migration、`tests/test_auth.py` flow。最终验证:`uv run ruff check app tests` All passed / `uv run mypy --strict app tests` Success in 24 source files / `uv run pytest` 21 passed,1 third-party passlib warning。下一步 Commit 5:Redis cache + rate limiting。 |
 
 *— end of file · 不要在这之后添加"下一步 checklist"。下一步只写在 Dashboard 的 `Next Action` 字段。*
