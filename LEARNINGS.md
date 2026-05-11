@@ -6,6 +6,12 @@
 >
 > **Update rule**: After each commit closes (just before `git commit`), append a new commit section using the template below. Past sections are **append-only** — fix typos but never rewrite content. The file should look like a layered timeline of growth.
 >
+> **Source tracking rule**: Commit 开始前按 roadmap/JIT 清单看的材料,看完即可立刻写进本文件对应 commit 草稿的 `📚 Sources` 小节;commit 过程中因问题/bug 额外查的材料与问答 takeaway,先记在 `progress.md` Logs,commit 关闭时再沉淀到本文件。`📚 Sources` 必须带可点链接。不要把个人学习记录塞进 `learning_resources.md` 或 `TASKS.md`。
+>
+> **Kickoff gate**: 每次开始新 commit 前,Cowork 必须先问"材料看完了吗?"。确认看完后,先把预读材料写进本文件对应 commit 草稿的 `📚 Sources`,再开始该 commit 的代码/测试 review 流程。
+>
+> **Close gate**: 每次关闭 commit 前,Cowork 必须主动问"这个 commit 还有什么问题要问/要补进 LEARNINGS 吗?"。用户中途问过的问题也算,关闭时统一整理进本文件对应 commit 的 Concepts/Gotchas/Soundbites/Sources。
+>
 > **Use cases**:
 > - **Before an interview**: scan "Interview soundbites" sections to refresh language
 > - **Before a design discussion**: re-read "Concepts internalized" for the right vocabulary
@@ -35,7 +41,7 @@
 面试 / 设计讨论可直接说的整句话。中英混合(技术 term 用英文,语境用中文)。
 
 ### 📚 Sources (optional)
-阅读过的权威文档 / 博客,留给未来重读用。
+阅读过的权威文档 / 博客,留给未来重读用。每条必须用 Markdown link,不要只写标题。
 ```
 
 ---
@@ -73,8 +79,8 @@
 
 ### 📚 Sources
 
-- FastAPI First Steps + Tutorial Ch 1-6
-- PEP 8 — kwargs spacing convention
+- [FastAPI First Steps](https://fastapi.tiangolo.com/tutorial/first-steps/) + [FastAPI Tutorial - User Guide](https://fastapi.tiangolo.com/tutorial/)
+- [PEP 8 - Style Guide for Python Code](https://peps.python.org/pep-0008/)(kwargs spacing convention)
 
 ---
 
@@ -136,8 +142,8 @@
 
 - [SQLAlchemy 2.0 ORM Quickstart](https://docs.sqlalchemy.org/en/20/orm/quickstart.html)(10 min,锚定 `Mapped[T]` + `mapped_column` 视觉风格)
 - [SQLAlchemy 2.0 — Using asyncio with Alembic](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#using-asyncio-with-alembic)(env.py async 模板来源)
-- PEP 696 — Type Defaults(为什么 Python 3.13+ `AsyncGenerator[T]` 不需要 `, None`)
-- PEP 563 — Postponed Evaluation of Annotations(为什么 SQLAlchemy 2.0 不能用 `from __future__ import annotations`)
+- [PEP 696 - Type Defaults for Type Parameters](https://peps.python.org/pep-0696/)(为什么 Python 3.13+ `AsyncGenerator[T]` 不需要 `, None`)
+- [PEP 563 - Postponed Evaluation of Annotations](https://peps.python.org/pep-0563/)(为什么 SQLAlchemy 2.0 不能用 `from __future__ import annotations`)
 
 ---
 
@@ -185,10 +191,29 @@
 
 ### 📚 Sources
 
-- FastAPI Bigger Applications / APIRouter docs
-- FastAPI Testing with HTTPX / ASGITransport pattern
-- SQLAlchemy 2.0 `selectinload` eager loading docs
-- Pydantic v2 model config and `model_dump(exclude_unset=True)`
+- [FastAPI Bigger Applications - Multiple Files](https://fastapi.tiangolo.com/tutorial/bigger-applications/)
+- [FastAPI Async Tests](https://fastapi.tiangolo.com/advanced/async-tests/)(HTTPX / ASGITransport pattern)
+- [SQLAlchemy 2.0 Relationship Loading Techniques](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html)(`selectinload`)
+- [Pydantic v2 ConfigDict](https://docs.pydantic.dev/latest/api/config/) + [Pydantic serialization](https://docs.pydantic.dev/latest/concepts/serialization/)(`model_dump(exclude_unset=True)`)
+
+---
+
+## Commit 4 · TBD · `<pending>` — JWT auth with access/refresh tokens and argon2id
+
+**Pre-condition**: Commit 3 closed. Card/tag API endpoints exist, but auth still uses a hardcoded current user id.
+
+### 🧠 Concepts internalized
+
+### ⚠️ Gotchas debugged
+
+### 💼 Interview soundbites
+
+### 📚 Sources
+
+- [FastAPI: OAuth2 with Password and JWT tokens](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/)
+- [FastAPI: Security First Steps / OAuth2PasswordBearer](https://fastapi.tiangolo.com/tutorial/security/first-steps/)
+- [Passlib: Argon2 password hash](https://passlib.readthedocs.io/en/stable/lib/passlib.hash.argon2.html)
+- [python-jose: JSON Web Token reserved claims](https://python-jose.readthedocs.io/en/latest/jwt/)
 
 ---
 
