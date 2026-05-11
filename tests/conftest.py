@@ -1,6 +1,7 @@
 import os
 from collections.abc import AsyncGenerator
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
 from app.db import get_session
 from app.main import app
 from app.models import User
+from app.security import create_access_token
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -60,4 +62,8 @@ async def current_user(db: AsyncSession) -> User:
     await db.commit()
     return user
     
-    
+
+@pytest.fixture
+def auth_headers(current_user: User) -> dict[str, str]:
+    token = create_access_token(current_user.id)
+    return {"Authorization": f"Bearer {token}"}

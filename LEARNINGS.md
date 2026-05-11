@@ -204,9 +204,56 @@
 
 ### 🧠 Concepts internalized
 
+- **`config.py` is the environment boundary**: `Settings(BaseSettings)` turns `.env` / deploy env vars into a typed Python object. `db.py` reads `DATABASE_URL`; `security.py` reads JWT secret, algorithm, and token TTLs. Secrets stay outside git, while application code depends on `settings.*`.
+- **Input schema, DB model, output schema are different contracts**: `UserCreate` accepts email/password, `User` stores email/password_hash/created_at, and `UserRead` returns only safe fields. `response_model=UserRead` is the output-layer guard that prevents `password_hash` from leaking.
+- **`POST /signup` creates a user resource**: signup writes DB state and is not idempotent; duplicate email returns 409. `status.HTTP_201_CREATED` communicates resource creation rather than a generic successful read.
+- **`POST /login` returns an auth result, not a user**: login submits credentials in the body, verifies them, then returns `TokenPair`. It should never distinguish "email missing" from "wrong password" because that leaks account existence.
+- **Access token and refresh token split risk from UX**: access tokens are short-lived and sent on every protected request, so leaked-token blast radius stays small. Refresh tokens live longer but are restricted to `/auth/refresh`; they cannot access business APIs directly.
+- **`OAuth2PasswordBearer` is a token extractor, not a JWT validator**: `token: str = Depends(oauth2_scheme)` extracts the bearer token from `Authorization`; `decode_token()` validates signature/exp/type/sub; `get_current_user()` maps user_id to a DB `User`.
+- **`tokenUrl="/auth/login"` is OpenAPI metadata**: it tells Swagger/OpenAPI where clients obtain a token. It does not call `/auth/login`, verify credentials, decode JWTs, refresh tokens, or query the DB.
+- **JWT payload is external input**: `payload.get("sub")` can be missing or non-string. `decode_token()` must check `type`, narrow `sub` with `isinstance(subject, str)`, then convert to `int`.
+- **Tests need auth headers after real auth lands**: once cards/tags depend on `get_current_user`, seeding a DB user is not enough. API tests must send `Authorization: Bearer <access_token>` or they correctly fail with 401.
+- **Refresh-token v1 decision**: Commit 4 uses signed JWT refresh tokens only, with `sub`/`type`/`exp`. No DB/Redis storage, revocation, rotation, or blacklist yet; those are better handled after Redis exists in Commit 5.
+
 ### ⚠️ Gotchas debugged
 
+- **Missing `JWT_SECRET` breaks app import**:
+  - **Symptom**: `pytest` failed while importing `app.config.Settings()` with `JWT_SECRET Field required`
+  - **Root cause**: Commit 4 made `JWT_SECRET` required, but local `.env` still only had `DATABASE_URL`
+  - **Fix**: Add JWT placeholders to local `.env` and keep `.env.example` aligned with `config.py`
+- **`EmailStr` requires an optional runtime dependency**:
+  - **Symptom**: importing `UserCreate` failed with `email-validator is not installed`
+  - **Root cause**: Pydantic `EmailStr` depends on `email-validator`, which ruff/mypy did not reveal
+  - **Fix**: Add `email-validator` to runtime dependencies and run `uv sync --extra dev`
+- **Third-party stubs are necessary but not always sufficient**:
+  - **Symptom**: mypy first reported missing stubs for `jose` and `passlib.hash`; after installing stubs, `argon2.hash()` / `verify()` still returned `Any`
+  - **Root cause**: `types-passlib` covers imports but passlib handler methods remain untyped under strict mypy
+  - **Fix**: Keep strict mode and create a local typed boundary: `str(...)` / `bool(...)` plus precise `# type: ignore[no-untyped-call]` on those passlib calls
+- **JWT payload narrowing must be explicit**:
+  - **Symptom**: Pylance rejected `int(subject)` because `subject` was `Any | None`
+  - **Root cause**: `payload.get("sub")` may return missing/non-string values from an untrusted token payload
+  - **Fix**: Check `isinstance(subject, str)` before `int(subject)`
+- **Import style must match call style**:
+  - **Symptom**: switching to `from app.security import hash_password` while still calling `app.security.hash_password(...)` made the editor complain
+  - **Root cause**: named imports do not bind the `app` module name
+  - **Fix**: Use named calls consistently, and format long imports with parentheses
+- **Old API tests correctly failed with 401 after auth became real**:
+  - **Symptom**: cards/tags API tests had 15 failures, all expected 2xx/4xx business responses but received 401
+  - **Root cause**: tests seeded `current_user` but did not send bearer tokens after routes switched to `get_current_user`
+  - **Fix**: Add `auth_headers` fixture using `create_access_token(current_user.id)` and pass it to protected endpoint calls
+- **Passlib emits a third-party deprecation warning**:
+  - **Symptom**: auth tests pass but warn that `argon2.__version__` is deprecated
+  - **Root cause**: passlib internally reads argon2-cffi package metadata through a deprecated attribute
+  - **Fix**: Record as non-blocking third-party warning; do not suppress project warnings yet
+
 ### 💼 Interview soundbites
+
+- "I treat authentication as a layered contract: request schemas decide what clients can send, SQLAlchemy models store the secure internal representation, and response models enforce what clients are allowed to see. `password_hash` never leaves the server."
+- "My `OAuth2PasswordBearer` dependency only extracts the bearer token. The actual security boundary is `decode_token(token, expected_type)` plus a DB lookup in `get_current_user`, so refresh tokens cannot be used as access tokens."
+- "I split access and refresh tokens because access tokens are sent on every business request and need a short blast radius, while refresh tokens have a longer TTL but a much narrower capability: they only mint new tokens."
+- "For Commit 4 I intentionally used signed JWT refresh tokens without server-side storage. That gets the auth loop working first; Redis-backed blacklist or rotation belongs in the next commit where Redis is introduced."
+- "Strict typing caught the exact boundary between typed application code and untyped third-party crypto/auth libraries. I kept the `Any` contained in `security.py` instead of weakening mypy across the project."
+- "After replacing the hardcoded user id with real auth, existing tenant-isolation tests failed with 401 until they sent bearer tokens. That was the correct failure mode and proved the protection was actually active."
 
 ### 📚 Sources
 

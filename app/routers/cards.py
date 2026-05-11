@@ -4,9 +4,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_session
-from app.deps import get_current_user_id
 from app.models.card import Card
 from app.models.tag import Tag
+from app.models.user import User
+from app.routers.auth import get_current_user
 from app.schemas import CardCreate, CardRead
 from app.schemas.card import CardUpdate
 
@@ -15,16 +16,16 @@ router = APIRouter(prefix="/cards", tags=["cards"])
 @router.post("", response_model=CardRead, status_code=status.HTTP_201_CREATED)
 async def create_card(
     payload: CardCreate,
-    current_user_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session)
 ) -> Card:
     tag_ids = payload.tag_ids
     data = payload.model_dump(exclude={"tag_ids"})
-    card = Card(**data, user_id=current_user_id)
+    card = Card(**data, user_id=current_user.id)
     if tag_ids:
         stmt = select(Tag).where(
             Tag.id.in_(tag_ids),
-            Tag.user_id == current_user_id
+            Tag.user_id == current_user.id
         )
         result = await db.execute(stmt)
         tags = list(result.scalars().all())
@@ -40,12 +41,12 @@ async def create_card(
 async def list_cards(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
-    current_user_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session)
 ) -> list[Card]:
     stmt = (select(Card)
             .options(selectinload(Card.tags))
-            .where(Card.user_id == current_user_id)
+            .where(Card.user_id == current_user.id)
             .offset(skip).limit(limit)
             .order_by(Card.created_at.desc()))
     result = await db.execute(stmt)
@@ -56,14 +57,14 @@ async def search_cards(
     q: str = Query(min_length=1),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
-    current_user_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[Card]:
     pattern = f"%{q}%"
     stmt = (
         select(Card)
         .options(selectinload(Card.tags))
-        .where(Card.user_id == current_user_id)
+        .where(Card.user_id == current_user.id)
         .where(or_(Card.title.ilike(pattern), Card.body.ilike(pattern)))
         .order_by(Card.created_at.desc())
         .offset(skip)
@@ -77,15 +78,15 @@ async def list_cards_by_tag(
     tag_id: int,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
-    current_user_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[Card]:
     tag = await db.get(Tag, tag_id)
-    if tag is None or tag.user_id != current_user_id:
+    if tag is None or tag.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Tag not found")
     stmt = (select(Card)
             .options(selectinload(Card.tags))
-            .where(Card.user_id == current_user_id)
+            .where(Card.user_id == current_user.id)
             .where(Card.tags.any(Tag.id == tag_id))
             .order_by(Card.created_at.desc())
             .offset(skip)
@@ -97,11 +98,11 @@ async def list_cards_by_tag(
 @router.get("/{card_id}", response_model=CardRead)
 async def get_card(
     card_id: int,
-    current_user_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
     ) -> Card:
     stmt = (select(Card)
-            .where(Card.user_id == current_user_id)
+            .where(Card.user_id == current_user.id)
             .where(Card.id == card_id)
             .options(selectinload(Card.tags))
             )
@@ -115,12 +116,12 @@ async def get_card(
 async def update_card(
     card_id: int,
     payload: CardUpdate,
-    current_user_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Card:
     stmt = (select(Card)
             .where(Card.id == card_id)
-            .where(Card.user_id == current_user_id)
+            .where(Card.user_id == current_user.id)
             .options(selectinload(Card.tags))
             )
     result = await db.execute(stmt)
@@ -136,7 +137,7 @@ async def update_card(
         else:
             tag_stmt = (select(Tag).where(
                 Tag.id.in_(payload.tag_ids),
-                Tag.user_id == current_user_id,
+                Tag.user_id == current_user.id,
             ))
             tag_result = await db.execute(tag_stmt)
             new_tags = list(tag_result.scalars().all())
@@ -151,12 +152,12 @@ async def update_card(
 @router.delete("/{card_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_card(
     card_id: int,
-    current_user_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> None:
     stmt = (select(Card)
             .where(Card.id == card_id)
-            .where(Card.user_id == current_user_id))
+            .where(Card.user_id == current_user.id))
     result = await db.execute(stmt)
     card = result.scalar_one_or_none()
     if card is None:

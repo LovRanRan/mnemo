@@ -7,6 +7,7 @@ from app.models import Card, Tag, User
 async def test_create_card_without_tags(
     client: AsyncClient,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     response = await client.post(
     "/cards",
@@ -16,6 +17,7 @@ async def test_create_card_without_tags(
         "source_url": "https://example.com",
         "source_type": "article",
     },
+    headers=auth_headers,
 )
 
     assert response.status_code == 201
@@ -30,6 +32,7 @@ async def test_create_card_with_tags(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     tag1 = Tag(user_id=current_user.id, name="ML")
     tag2 = Tag(user_id=current_user.id, name="Backend")
@@ -44,6 +47,7 @@ async def test_create_card_with_tags(
             "body": "Body text",
             "tag_ids": [tag1.id, tag2.id],
         },
+        headers=auth_headers,
     )
     assert response.status_code == 201
     data = response.json()
@@ -54,6 +58,7 @@ async def test_create_card_rejects_other_users_tag(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     other_user = User(id=2, email="other@example.com", password_hash="hash")
     other_tag = Tag(user_id=2, name="Private")
@@ -67,6 +72,7 @@ async def test_create_card_rejects_other_users_tag(
             "body": "Body text",
             "tag_ids": [other_tag.id],
         },
+        headers=auth_headers,
     )
     assert response.status_code == 400
     assert response.json()["detail"] == "One or more tag_ids invalid"
@@ -75,13 +81,14 @@ async def test_list_cards_only_returns_current_user_cards(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str]
 ) -> None:
     other_user = User(id=2, email="other@example.com", password_hash="hash")
     own_card = Card(user_id=current_user.id, title="Mine", body="My body")
     other_card = Card(user_id=2, title="Private", body="Other body")
     db.add_all([other_user, own_card, other_card])
     await db.commit()
-    response = await client.get("/cards")
+    response = await client.get("/cards", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 1
@@ -92,6 +99,7 @@ async def test_get_card_returns_card_with_tags(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str]
 ) -> None:
     tag = Tag(user_id=current_user.id, name="ML")
     card = Card(
@@ -103,7 +111,7 @@ async def test_get_card_returns_card_with_tags(
     db.add(card)
     await db.commit()
     await db.refresh(card)
-    response = await client.get(f"/cards/{card.id}")
+    response = await client.get(f"/cards/{card.id}", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
     assert data["title"] == "Readable"
@@ -113,13 +121,14 @@ async def test_get_card_returns_404_for_other_users_card(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     other_user = User(id=2, email="other@example.com", password_hash="hash")
     other_card = Card(user_id=2, title="Private", body="Other body")
     db.add_all([other_user, other_card])
     await db.commit()
     await db.refresh(other_card)
-    response = await client.get(f"/cards/{other_card.id}")
+    response = await client.get(f"/cards/{other_card.id}", headers=auth_headers)
     assert response.status_code == 404
     assert response.json()["detail"] == "Card not found"    
 
@@ -127,6 +136,7 @@ async def test_update_card_updates_fields_and_tags(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     old_tag = Tag(user_id=current_user.id, name="Old")
     new_tag = Tag(user_id=current_user.id, name="New")
@@ -146,6 +156,7 @@ async def test_update_card_updates_fields_and_tags(
             "title": "New title",
             "tag_ids": [new_tag.id],
         },
+        headers=auth_headers,
     )
     assert response.status_code == 200
     data = response.json()
@@ -157,6 +168,7 @@ async def test_update_card_clears_tags(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     tag = Tag(user_id=current_user.id, name="ML")
     card = Card(user_id=current_user.id, title="Tagged", body="Body", tags=[tag])
@@ -166,6 +178,7 @@ async def test_update_card_clears_tags(
     response = await client.patch(
         f"/cards/{card.id}",
         json={"tag_ids": []},
+        headers=auth_headers,
     )
     assert response.status_code == 200
     data = response.json()
@@ -176,12 +189,13 @@ async def test_delete_card_removes_card(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     card = Card(user_id=current_user.id, title="Delete me", body="Body")
     db.add(card)
     await db.commit()
     await db.refresh(card)
-    response = await client.delete(f"/cards/{card.id}")
+    response = await client.delete(f"/cards/{card.id}", headers=auth_headers)
     assert response.status_code == 204
     deleted = await db.get(Card, card.id)
     assert deleted is None
@@ -190,6 +204,7 @@ async def test_search_cards_matches_title_or_body(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     other_user = User(id=2, email="other@example.com", password_hash="hash")
     title_match = Card(user_id=current_user.id, title="Vector search notes", body="Body")
@@ -198,7 +213,7 @@ async def test_search_cards_matches_title_or_body(
     other_match = Card(user_id=2, title="Vector private", body="search")
     db.add_all([other_user, title_match, body_match, no_match, other_match])
     await db.commit()
-    response = await client.get("/cards/search", params={"q": "search"})
+    response = await client.get("/cards/search", params={"q": "search"}, headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
     titles = {item["title"] for item in data}
@@ -208,6 +223,7 @@ async def test_list_cards_by_tag_only_returns_matching_cards(
     client: AsyncClient,
     db: AsyncSession,
     current_user: User,
+    auth_headers: dict[str, str],
 ) -> None:
     target_tag = Tag(user_id=current_user.id, name="Target")
     other_tag = Tag(user_id=current_user.id, name="Other")
@@ -221,7 +237,7 @@ async def test_list_cards_by_tag_only_returns_matching_cards(
     db.add_all([matching, non_matching])
     await db.commit()
     await db.refresh(target_tag)
-    response = await client.get(f"/cards/by-tag/{target_tag.id}")
+    response = await client.get(f"/cards/by-tag/{target_tag.id}", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 1
