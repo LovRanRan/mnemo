@@ -12,15 +12,27 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+import app.cache as cache_module
+import app.rate_limit as rate_limit_module
 from app.db import get_session
 from app.main import app
 from app.models import User
 from app.security import create_access_token
+from tests.fakes import FakeRedis
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+asyncpg://destiny@localhost:5432/mnemo_test",
 )
+
+
+@pytest.fixture(autouse=True)
+def fake_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
+    fake = FakeRedis()
+    monkeypatch.setattr(cache_module, "redis_client", fake)
+    monkeypatch.setattr(rate_limit_module, "redis_client", fake)
+    return fake
+
 
 @pytest_asyncio.fixture
 async def engine() -> AsyncGenerator[AsyncEngine]:

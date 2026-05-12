@@ -17,6 +17,7 @@ dependencies = [
     "python-jose[cryptography]",
     "types-python-jose",
     "types-passlib",
+    "redis",
 ]
 
 [project.optional-dependencies]

@@ -3,6 +3,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.cache import cache_delete_pattern, cache_get_json, cache_set_json
 from app.db import get_session
 from app.models.card import Card
 from app.models.tag import Tag
@@ -35,6 +36,7 @@ async def create_card(
     db.add(card)
     await db.commit()
     await db.refresh(card, ["tags"])
+    await cache_delete_pattern(f"cards:list:user:{current_user.id}:*")
     return card
 
 @router.get("", response_model=list[CardRead])
@@ -43,14 +45,21 @@ async def list_cards(
     limit: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session)
-) -> list[Card]:
+) -> list[Card] | list[CardRead]:
+    cache_key = f"cards:list:user:{current_user.id}:skip:{skip}:limit:{limit}"
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return [CardRead.model_validate(item) for item in cached]
     stmt = (select(Card)
             .options(selectinload(Card.tags))
             .where(Card.user_id == current_user.id)
             .offset(skip).limit(limit)
             .order_by(Card.created_at.desc()))
     result = await db.execute(stmt)
-    return list(result.scalars().all())
+    cards = list(result.scalars().all())
+    payload = [CardRead.model_validate(card).model_dump(mode="json") for card in cards]
+    await cache_set_json(cache_key, payload)
+    return cards
 
 @router.get("/search", response_model=list[CardRead])
 async def search_cards(
@@ -147,6 +156,7 @@ async def update_card(
     await db.commit()
     await db.refresh(card)
     await db.refresh(card, ["tags"])
+    await cache_delete_pattern(f"cards:list:user:{current_user.id}:*")
     return card
 
 @router.delete("/{card_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -164,4 +174,5 @@ async def delete_card(
         raise HTTPException(status_code=404, detail="Card not found")
     await db.delete(card)
     await db.commit()
+    await cache_delete_pattern(f"cards:list:user:{current_user.id}:*")
     return None

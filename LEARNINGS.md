@@ -264,4 +264,58 @@
 
 ---
 
+## Commit 5 · 2026-05-12 · `pending` — Redis cache on GET endpoints + rate limit middleware
+
+**Pre-condition**: Commit 4 closed. Cards/tags endpoints are protected by JWT auth, but GET endpoints have no Redis cache and auth/login has no request-level throttling yet.
+
+### 🧠 Concepts internalized
+
+- **Cache-aside pattern**: GET endpoints first ask Redis by deterministic key; on miss they query DB, serialize the response payload, then write it back with TTL. This keeps DB as source of truth while making hot list reads fast.
+- **Tenant-aware cache keys**: Cache keys must include `current_user.id` plus pagination parameters. `cards:list:user:{id}:skip:{skip}:limit:{limit}` and `tags:list:user:{id}:skip:{skip}:limit:{limit}` prevent one user's cached list from leaking into another user's response.
+- **Pydantic is the cache serialization boundary**: ORM objects are not cache payloads. Miss path uses `CardRead` / `TagRead` plus `model_dump(mode="json")` so datetimes become JSON-safe; hit path validates cached dicts back into typed response models.
+- **Write-after invalidation beats stale list caches**: Because only list endpoints are cached in Commit 5, writes delete per-user list cache prefixes instead of trying to update individual cached pages. This is simpler and safer for paginated lists.
+- **`SCAN` over `KEYS` for prefix deletion**: `cache_delete_pattern()` uses Redis `SCAN` iteration, not blocking `KEYS`, so the invalidation pattern is production-compatible even though this app is still small.
+- **Fixed-window rate limiting**: `INCR` counts requests per key and first-hit `EXPIRE` defines the window. It is simple, atomic, and testable; the tradeoff is possible burstiness at window boundaries.
+- **Pre-auth rate limits are IP-based**: `/auth/login` cannot use `current_user.id` because the user is not authenticated yet. The middleware limits by client IP using `X-Forwarded-For` when present, then falls back to `request.client.host`.
+- **Test doubles belong at the infrastructure boundary**: `FakeRedis` patches `app.cache.redis_client` and `app.rate_limit.redis_client`, so API tests exercise real route/middleware code without depending on a local Redis server.
+
+### ⚠️ Gotchas debugged
+
+- **`REDIS_URL` became a required settings field**:
+  - **Symptom**: `pytest` failed during import with `REDIS_URL Field required`
+  - **Root cause**: `Settings` gained a required Redis URL, but local `.env` had not been updated
+  - **Fix**: Add Redis/cache/rate-limit env vars to `.env` and `.env.example`
+- **Cached payload returned `Any` under strict mypy**:
+  - **Symptom**: `Returning Any from function declared to return "list[Tag]"`
+  - **Root cause**: `cache_get_json()` returns `Any | None`; returning `cached` directly weakens the endpoint return type
+  - **Fix**: Validate cached dicts with `TagRead.model_validate(...)` / `CardRead.model_validate(...)` and annotate list endpoints as `list[ORM] | list[ReadSchema]`
+- **JSON cache writes need `mode="json"`**:
+  - **Symptom**: Potential `json.dumps()` failure on `datetime` fields from Pydantic output
+  - **Root cause**: default Pydantic dump can keep Python-native datetime objects
+  - **Fix**: Use `model_dump(mode="json")` before writing Redis payloads
+- **Test-only fake Redis must patch both import sites**:
+  - **Symptom**: `tests/test_cache.py` passed, but full `pytest` failed with Redis connection refused on `localhost:6379`
+  - **Root cause**: `FakeRedis` was scoped only to `tests/test_cache.py`; old API/auth tests still used real `app.rate_limit.redis_client`
+  - **Fix**: Move `FakeRedis` to `tests/fakes.py` and use an autouse fixture in `tests/conftest.py` to patch both `app.cache.redis_client` and `app.rate_limit.redis_client`
+- **Patching module-imported settings through the module name confused mypy**:
+  - **Symptom**: `Module "app.rate_limit" does not explicitly export attribute "settings"`
+  - **Root cause**: The test patched `rate_limit_module.settings` instead of the actual settings object from `app.config`
+  - **Fix**: Import `settings` from `app.config` in tests and patch that shared object directly
+
+### 💼 Interview soundbites
+
+- "I implemented Redis caching as cache-aside: the DB remains the source of truth, GET endpoints read Redis first, and misses query Postgres then write a JSON-safe response payload with TTL."
+- "I made cache keys tenant-aware by including `current_user.id` and pagination fields. That keeps Redis from becoming a cross-user data leak."
+- "I don't cache ORM objects. I use Pydantic response models as the serialization boundary, then `model_dump(mode='json')` before writing to Redis."
+- "For invalidation I chose per-user prefix deletion with `SCAN`, because this commit only caches list endpoints. It is less clever than page-specific updates, but much safer and easier to reason about."
+- "I used a fixed-window Redis rate limiter with `INCR` and first-hit `EXPIRE`. It is not as smooth as token bucket, but it is atomic, short, and enough for global throttling plus login brute-force protection."
+- "My tests patch Redis at the infrastructure boundary with a hand-written `FakeRedis`, so route and middleware behavior is tested without requiring a Redis daemon in local CI."
+
+### 📚 Sources
+
+- [Redis Get Started](https://redis.io/docs/latest/develop/get-started/)
+- [Figma Engineering: An alternative approach to rate limiting](https://www.figma.com/blog/an-alternative-approach-to-rate-limiting/)
+
+---
+
 *— end of file. 每个新 commit 关闭时,在这条线之上、上一条 commit 之下追加新 section,append-only。*
