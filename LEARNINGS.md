@@ -318,4 +318,59 @@
 
 ---
 
+## Commit 6 · 2026-05-14 · `pending` — Docker Compose + structlog + correlation IDs
+
+**Pre-condition**: Commit 5 is committed. Redis cache and rate limiting exist, but local dev still depends on manually managed Postgres/Redis processes and logs are not yet structured or request-correlated.
+
+### 🧠 Concepts internalized
+
+- **Docker image vs Compose topology**: `Dockerfile` defines the app image; `docker-compose.yml` defines the local service graph. The app image should not bake in `.env` or secrets, while Compose injects runtime config.
+- **Multi-stage runtime boundary**: The builder stage installs locked runtime dependencies with `uv sync --frozen --no-dev --no-install-project`; the runtime stage copies only `.venv`, `app/`, `alembic/`, and `alembic.ini`.
+- **Compose service names are DNS names**: Inside the app container, `localhost` means the app container itself. Postgres and Redis must be reached as `postgres:5432` and `redis:6379` through the Compose network.
+- **Healthchecks make dependency startup explicit**: `depends_on: condition: service_healthy` waits for Postgres `pg_isready` and Redis `redis-cli ping`, preventing the app from racing infrastructure startup.
+- **Structured logs are event payloads**: `structlog` emits JSON logs with stable fields (`event`, `level`, `timestamp`, `service`) so logs are queryable instead of plain text lines.
+- **Correlation IDs are request-scoped context**: The middleware reuses incoming `X-Request-ID` or generates a `uuid4`, binds it through `structlog.contextvars`, adds it to every request log, and returns it as a response header.
+- **Contextvars cleanup matters**: Request context must be cleared after the completion/failure log is emitted, otherwise later logs may miss the ID or leak context between requests.
+
+### ⚠️ Gotchas debugged
+
+- **`.dockerignore ` with a trailing space is a different filename**:
+  - **Symptom**: Docker build showed `.dockerignore` transfer as `2B`, meaning the ignore rules were not really applied
+  - **Root cause**: The file was named `.dockerignore ` with a trailing space
+  - **Fix**: Rename it to exact `.dockerignore`; build context dropped to a small expected payload
+- **Docker Hub / R2 layer downloads can timeout**:
+  - **Symptom**: Pulling `postgres:16` / `redis:7` stalled and later failed with `TLS handshake timeout`
+  - **Root cause**: Remote registry layer download was slow/unstable, not a Compose YAML error
+  - **Fix**: Use smaller `postgres:16-alpine` / `redis:7-alpine` images and pull dependencies separately
+- **Docker/uv cache writes may hit host permission boundaries**:
+  - **Symptom**: Docker Compose buildx metadata and uv cache initialization failed under sandboxed execution
+  - **Root cause**: Docker and uv write under user-level cache/config directories outside the repo
+  - **Fix**: Run those specific commands with approved escalation while keeping source edits in the workspace
+- **Log context can be cleared too early**:
+  - **Symptom**: A first middleware draft cleared `structlog` contextvars before emitting `request_completed`
+  - **Root cause**: Cleanup was in a `finally` block that ran before the success log
+  - **Fix**: Clear contextvars after the success log, and after the failure log on exception paths
+
+### 💼 Interview soundbites
+
+- "I split Docker responsibilities cleanly: the Dockerfile builds a reproducible app image, while Compose wires the local service graph for app, Postgres, and Redis."
+- "Inside Compose I use service names, not localhost. The app connects to `postgres` and `redis` because each container has its own loopback interface."
+- "I keep secrets and deploy-time config out of the image. The image contains code and dependencies; runtime config is injected by the environment."
+- "I added healthchecks so the app waits for Postgres and Redis to be ready instead of racing startup."
+- "I use structured JSON logs with `structlog`, including service name, timestamp, level, event, and correlation ID fields."
+- "For request tracing I accept an incoming `X-Request-ID` or generate one, bind it to request-local contextvars, include it in logs, and return it to the caller."
+
+### 📚 Sources
+
+- [Docker Get Started](https://docs.docker.com/get-started/)
+- [Docker Workshop: Containerize an application](https://docs.docker.com/get-started/workshop/02_our_app/)
+- [Docker Workshop: Update the application](https://docs.docker.com/get-started/workshop/03_updating_app/)
+- [Docker Workshop: Share the application](https://docs.docker.com/get-started/workshop/04_sharing_app/)
+- [Docker Docs: What is Docker Compose?](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-docker-compose/)
+- [structlog: Getting Started](https://www.structlog.org/en/stable/getting-started.html)
+- [structlog: Context Variables](https://www.structlog.org/en/stable/contextvars.html)
+- [FastAPI: Middleware](https://fastapi.tiangolo.com/tutorial/middleware/)
+
+---
+
 *— end of file. 每个新 commit 关闭时,在这条线之上、上一条 commit 之下追加新 section,append-only。*
