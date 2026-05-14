@@ -414,4 +414,49 @@
 
 ---
 
+## Commit 8 · 2026-05-14 · `closed` — Railway deploy + README + acceptance self-check
+
+**Pre-condition**: Commit 7 closed. Local quality gates and GitHub Actions CI are in place; the remaining ship work is public deployment, complete README, and final acceptance reconciliation.
+
+### 🧠 Concepts internalized
+
+- **Railway service graph**: the deployed project has three production services: `mnemo-api`, `Postgres`, and `Redis`. The app service consumes database/cache credentials through environment variables, not baked Docker image state.
+- **Container port binding on PaaS**: Railway injects `$PORT`, so the Docker command must expand that environment variable at runtime. The image now starts Uvicorn with `${PORT:-8000}` for Railway compatibility while preserving local defaults.
+- **Pre-deploy migrations**: `railway.json` runs `alembic upgrade head` before the app release and uses `/health` as the healthcheck. This keeps schema rollout tied to deploy instead of relying on a manual post-deploy step.
+- **Cross-service variable references**: the app uses Railway variables from `Postgres` and `Redis`; the Postgres URL is composed with the `postgresql+asyncpg://` scheme so SQLAlchemy async uses the correct driver.
+- **Deployment is not done until public smoke passes**: success required `/health` 200, `/docs` 200, and a real signup -> login -> bearer `/auth/me` flow against the Railway URL.
+
+### ⚠️ Gotchas debugged
+
+- **Railway OAuth/token state can look partially valid**:
+  - **Symptom**: `railway whoami` and project/service creation worked, but database template creation returned `Unauthorized`
+  - **Root cause**: Railway CLI/API auth or plan state was not fully usable for template fetching immediately after subscription/login changes
+  - **Fix**: Create PostgreSQL and Redis from the dashboard, then resume CLI-driven variable binding and deployment
+- **Project link can disappear after logout/login**:
+  - **Symptom**: after refreshing Railway auth, `railway status` returned `No linked project found`
+  - **Root cause**: local Railway project linkage was cleared during the auth reset
+  - **Fix**: relink directly with project ID and production environment before continuing deploy work
+- **Default Postgres URL is not enough for async SQLAlchemy**:
+  - **Symptom**: Railway's `DATABASE_URL` starts with `postgresql://`
+  - **Root cause**: this app uses SQLAlchemy async with `asyncpg`, which expects the `postgresql+asyncpg://` dialect URL
+  - **Fix**: compose `DATABASE_URL` for `mnemo-api` from Postgres variable references with the async dialect prefix
+- **Exec-form Docker CMD does not expand `$PORT`**:
+  - **Symptom**: the original image always listened on `8000`
+  - **Root cause**: JSON exec-form Docker commands do not shell-expand environment variables
+  - **Fix**: use `sh -c "uvicorn ... --port ${PORT:-8000}"`
+
+### 💼 Interview soundbites
+
+- "I deployed the same Dockerized FastAPI app to Railway with managed Postgres and Redis, then verified the public API with real auth flow smoke tests."
+- "The app's Railway config runs Alembic before release and healthchecks `/health`, so schema migration and liveness are part of the deployment contract."
+- "I kept deploy-time secrets out of the repository and image. Railway injects database, Redis, JWT, cache, and rate-limit settings as service variables."
+- "Because this app uses SQLAlchemy async, I composed the production database URL with `postgresql+asyncpg://` instead of blindly using the default Postgres URL."
+- "I do not call a deployment complete just because the build succeeds; I checked `/health`, `/docs`, and a signup/login/protected endpoint flow against the live URL."
+
+### 📚 Sources
+
+- [Railway Docs: Quick Start](https://docs.railway.com/quick-start)
+
+---
+
 *— end of file. 每个新 commit 关闭时,在这条线之上、上一条 commit 之下追加新 section,append-only。*
