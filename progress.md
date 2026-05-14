@@ -105,12 +105,12 @@
 
 | Field                | Value                                                                                                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Current Commit**   | ✅ **Commit 6 closed** — Docker Compose + structlog + correlation IDs                                                                                                                                                                                                                                  |
-| **Overall Progress** | 🟩🟩🟩🟩🟩🟩⬜⬜ **6 / 8 commits done**                                                                                                                                                                                                                                                               |
+| **Current Commit**   | ✅ **Commit 7 closed** — pytest coverage ≥70% + GitHub Actions CI                                                                                                                                                                                                                                      |
+| **Overall Progress** | 🟩🟩🟩🟩🟩🟩🟩⬜ **7 / 8 commits done**                                                                                                                                                                                                                                                               |
 | **Blocker**          | none                                                                                                                                                                                                                                                                                                   |
-| **Last Activity**    | 2026-05-14 · 🟢 **Commit 6 direct-complete finished by Cowork at user request**。Docker/Compose/structlog/correlation IDs 全部验证通过;最终 `ruff` / `mypy --strict` / `pytest` / Compose smoke 全绿。                                      |
-| **Working Mode**     | **Between commits → Commit 7 coverage/CI next**。本次 6.c-6.f 是用户明确要求 Cowork 直接完成的例外;后续默认恢复 Project 1 hand-write protocol。                                                                                             |
-| **Next Action**      | **Commit 7 kickoff gate** — 开始 coverage + GitHub Actions CI 前先问"材料看完了吗?"。JIT 学 GitHub Actions YAML + pytest-cov/coverage 报告后再开 C7。                                                                                       |
+| **Last Activity**    | 2026-05-14 · 🟢 **Commit 7 direct-complete finished by Cowork at user request**。Coverage 92.76%;新增 GitHub Actions CI;最终 `ruff` / `mypy --strict` / `pytest --cov --fail-under=70` 全绿。                                               |
+| **Working Mode**     | **Between commits → Commit 8 Railway/README/acceptance next**。本次 C7 是用户明确要求 Cowork 直接完成的例外;后续默认恢复 Project 1 hand-write protocol。                                                                                    |
+| **Next Action**      | **Commit 8 kickoff gate** — 开始 Railway deploy + full README + final acceptance self-check 前先问"材料看完了吗?"。JIT Railway deploy / README ship checklist 后再开 C8。                                                                   |
 
 ---
 
@@ -181,11 +181,11 @@
 
 ### Commit 7 — 测试覆盖率 ≥70% + GitHub Actions CI
 
-- [ ]  7.a `pytest --cov=app --cov-report=term-missing` ≥70%(缺哪补哪)
-- [ ]  7.b `.github/workflows/ci.yml`:matrix 跑 ruff + mypy --strict + pytest + coverage,在 PG/Redis service container 上跑
-- [ ]  7.c PR / push 触发,失败阻塞合并
-- [ ]  7.d README 加 CI badge
-- [ ]  7.e Commit message: "Commit 7: pytest coverage ≥70% + GitHub Actions CI"
+- [x]  7.a `pytest --cov=app --cov-report=term-missing` ≥70%(缺哪补哪) ✅ 2026-05-14
+- [x]  7.b `.github/workflows/ci.yml`:matrix 跑 ruff + mypy --strict + pytest + coverage,在 PG/Redis service container 上跑 ✅ 2026-05-14
+- [x]  7.c PR / push 触发,失败阻塞合并 ✅ 2026-05-14
+- [x]  7.d README 加 CI badge ✅ 2026-05-14
+- [x]  7.e Commit message: "Commit 7: pytest coverage ≥70% + GitHub Actions CI" ✅ 2026-05-14
 
 ### Commit 8 — Railway 部署 + README + acceptance 自查
 
@@ -375,5 +375,6 @@ project1/                                 # local wrapper, GitHub repo 名 TBD
 | 2026-05-14 | 6→6.b      | 🟢 **6.b docker-compose closed**。Haichuan 手写 `docker-compose.yml`:app build 当前目录并映射 `8000:8000`;Postgres/Redis 使用 Compose service name 配 `DATABASE_URL=...@postgres:5432/mnemo` 与 `REDIS_URL=redis://redis:6379/0`;Postgres 有 named volume + `pg_isready` healthcheck;Redis 有 `redis-cli ping` healthcheck;app `depends_on` 等两者 healthy。过程坑:Docker Hub/R2 下载 `postgres:16`/`redis:7` TLS handshake timeout,改为 `postgres:16-alpine`/`redis:7-alpine` 并单独 pull 后解决。验证:`docker compose config` 通过;`docker compose up -d postgres redis` 后两者 healthy;`docker compose run --rm app alembic upgrade head` 跑完 migration;`docker compose up -d app` 成功;`curl http://localhost:8000/health` 返回 `{"status":"OK"}`。Roadmap 6.b 可关闭。下一步 6.c `app/logging_config.py` structlog JSON config。 |
 | 2026-05-14 | 6→6.c/6.d  | 🟢 **structlog + correlation ID implementation complete**。用户明确要求"直接把 commit 6 完成",本段由 Cowork 作为一次 user-requested exception 直接实现。新增 `app/logging_config.py`:stdout JSON renderer + `timestamp` + `level` + `service=mnemo-api` + `structlog.contextvars.merge_contextvars`;新增 `app/correlation.py`:读入站 `X-Request-ID`,缺失则生成 `uuid4`,绑定 `correlation_id`,响应头回写 `X-Request-ID`,并记录 `request_completed` / `request_failed`。`app/main.py` 初始化 logging 并加入 middleware。新增 `tests/test_correlation_id.py` 覆盖生成 request ID 与复用入站 request ID。 |
 | 2026-05-14 | 6→verify/close | 🟢 **Commit 6 verification green + LEARNINGS updated**。验证:`uv run ruff check app tests` All checks passed;`uv run mypy --strict app tests` Success in 31 source files;`uv run pytest` 25 passed,1 known passlib warning;`docker compose build app` 成功并安装 `structlog==25.5.0`;`docker compose up -d app` 成功;`curl -i -H 'X-Request-ID: commit6-smoke' http://localhost:8000/health` 返回 200 + `x-request-id: commit6-smoke`;`docker compose logs --tail=30 app` 出现 JSON log `event=request_completed` 且含 `correlation_id=commit6-smoke` / `level=info` / `timestamp` / `service=mnemo-api`。按用户"直接完成"指令视为 close gate 无额外问题;`LEARNINGS.md` Commit 6 section 已补全。Project 1 进度 **6 / 8 commits done**。下一步 Commit 7 coverage + GitHub Actions CI kickoff gate。 |
+| 2026-05-14 | 7→direct-complete | 🟢 **Commit 7 direct-complete finished by Cowork at user request**。用户要求"把commit 7也完成了吧",本段由 Cowork 作为第二次 user-requested exception 直接实现。新增 `.github/workflows/ci.yml`:触发 `push` main + `pull_request`;matrix Python `3.14`;使用 Postgres `16-alpine` 与 Redis `7-alpine` service containers;用 `uv sync --extra dev --frozen`;先 `alembic upgrade head`,再跑 `ruff` / `mypy --strict` / `pytest --cov=app --cov-report=term-missing --cov-fail-under=70`。README 加 CI badge。验证:`ci.yml` YAML parse OK;`uv run ruff check app tests` All checks passed;`uv run mypy --strict app tests` Success in 31 source files;`uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=70` 25 passed,1 known passlib warning,coverage **92.76%**。Roadmap 7.a-7.e 可关闭。注意:真正"失败阻塞合并"还需 GitHub remote 建好后把 CI 设为 required status check;workflow 本身已具备 PR/push gate。Project 1 进度 **7 / 8 commits done**。下一步 Commit 8 Railway deploy + README + acceptance self-check kickoff gate。 |
 
 *— end of file · 不要在这之后添加"下一步 checklist"。下一步只写在 Dashboard 的 `Next Action` 字段。*

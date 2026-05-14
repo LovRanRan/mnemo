@@ -373,4 +373,45 @@
 
 ---
 
+## Commit 7 · 2026-05-14 · `pending` — pytest coverage + GitHub Actions CI
+
+**Pre-condition**: Commit 6 closed. Local Docker Compose and request logging are working, but the repo still needs a repeatable CI gate and an explicit coverage threshold.
+
+### 🧠 Concepts internalized
+
+- **Coverage is a gate, not vanity output**: `pytest --cov=app --cov-report=term-missing --cov-fail-under=70` turns coverage into a failing check if it drops below the project threshold.
+- **CI should mirror real dependencies**: The workflow starts Postgres and Redis service containers, runs Alembic migrations, then executes ruff, mypy, and coverage tests against the same dependency boundary used locally.
+- **Runner networking differs from Compose**: In this workflow the job runs directly on the Ubuntu runner, so service containers are reached through mapped `localhost` ports, not Compose DNS names like `postgres`.
+- **`uv sync --frozen` protects reproducibility**: CI must install from the committed lockfile; if dependency metadata and `uv.lock` drift, the workflow should fail instead of silently resolving a new environment.
+- **PR/push triggers make quality checks visible**: `push` to `main` and `pull_request` both run the same CI job; merge blocking requires the GitHub repo to mark this workflow as a required status check after the remote exists.
+- **Action versions are part of the supply chain**: The workflow uses current major versions and pins `astral-sh/setup-uv` to the v8.1.0 commit shown in the official setup-uv docs.
+
+### ⚠️ Gotchas debugged
+
+- **Coverage run can look hung while DB tests execute**:
+  - **Symptom**: `pytest --cov` printed no progress for several seconds after collection
+  - **Root cause**: The DB-backed async tests wait on real Postgres operations before progress output flushes
+  - **Fix**: Let the run finish and inspect final coverage; it completed at 92.76%
+- **README badge needs a repo path before the full README exists**:
+  - **Symptom**: Commit 7 asks for a CI badge, but Commit 8 owns the full README
+  - **Root cause**: The repo has an empty README and no remote configured locally yet
+  - **Fix**: Add a minimal `mnemo` heading plus expected `LovRanRan/mnemo` CI badge; Commit 8 will expand the README
+
+### 💼 Interview soundbites
+
+- "I made CI run the same quality gates I use locally: ruff, strict mypy, Alembic migrations, and pytest with a coverage floor."
+- "Coverage is enforced with `--cov-fail-under=70`, so the check fails if test coverage regresses below the acceptance threshold."
+- "The GitHub Actions job uses Postgres and Redis service containers, which keeps integration tests honest instead of replacing every infrastructure boundary with mocks."
+- "Because the GitHub Actions job runs on the host runner rather than inside a job container, it connects to services through `localhost` mapped ports."
+- "I use `uv sync --frozen` in CI so dependency drift is caught as a workflow failure."
+
+### 📚 Sources
+
+- [GitHub Docs: Workflow syntax for GitHub Actions](https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions)
+- [GitHub Docs: Creating PostgreSQL service containers](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers)
+- [uv docs: Using uv in GitHub Actions](https://github.com/astral-sh/uv/blob/main/docs/guides/integration/github.md)
+- [astral-sh/setup-uv README](https://github.com/astral-sh/setup-uv)
+
+---
+
 *— end of file. 每个新 commit 关闭时,在这条线之上、上一条 commit 之下追加新 section,append-only。*
